@@ -8,6 +8,7 @@ import {
   type DriverRunTokenStore,
   InMemoryDriverRunTokenStore,
 } from "./driver-api/DriverRunTokenStore";
+import { type EmailService, emailService } from "./email";
 import { env } from "./env";
 import { LocalFileSystemService } from "./file-system/FileSystemService";
 import {
@@ -93,6 +94,7 @@ export interface Services {
   harnesses: readonly AgentHarness[];
   logger: Logger;
   liveEventsService: LiveEventsService;
+  emailService: EmailService;
 }
 
 const encryptionService = new DefaultEncryptionService(
@@ -276,4 +278,8 @@ export const services: Services = {
   backgroundWorkflowProcessor,
   logger,
   liveEventsService,
+  // Constructed in `./email` rather than here, because `auth/auth.ts` needs it at
+  // module scope and must not import this composition root. Exposed on Services so
+  // handlers that need to send mail later get it the same way as everything else.
+  emailService,
 };

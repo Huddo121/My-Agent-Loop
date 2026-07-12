@@ -24,6 +24,17 @@ docker compose up -d  # Start any runtime dependencies
 pnpm dev              # Start all the dev processes
 ```
 
+### Signing in
+
+There are no passwords — you sign in with a magic link emailed to you. Locally you do
+not need a mail provider: with no SMTP configured the server **writes the link to its
+log** instead of sending it, so enter your email address and copy the link out of the
+server output.
+
+To send real email (which any deployment needs, or nobody can sign in), configure SMTP —
+Postmark, SES, Fastmail, or anything else that speaks it. See
+**[docs/07-email-setup.md](docs/07-email-setup.md)**.
+
 ## Production deployment
 
 MAL deploys to the homelab host `deimos` from prebuilt, SHA-tagged GHCR images,

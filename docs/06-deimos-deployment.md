@@ -89,7 +89,14 @@ Edit the installed files before the first deploy:
 
 - `/opt/my-agent-loop/.env`: confirm `MAL_RUNS_DIR`.
 - `/etc/my-agent-loop/server.env`: set `DATABASE_URL` (password must match
-  `db.env`), the three secrets, `APP_BASE_URL`, and the VM values if used.
+  `db.env`), the three secrets, `APP_BASE_URL`, the SMTP settings, and the VM
+  values if used.
+  - **The SMTP settings are not optional here.** Sign-in is by magic link, and
+    with no `SMTP_HOST` the server logs links instead of emailing them — so
+    nobody can sign in without shell access to the host. See
+    [Email setup](../07-email-setup.md).
+  - Sign-up is open by default. Sign in once to create your account, then set
+    `ALLOW_OPEN_SIGNUP=false` and redeploy so nobody else can register.
 - `/etc/my-agent-loop/db.env`: set the Postgres password.
 - The installed Traefik route: confirm `loop.incredibleplatform.com`.
 - The installed hook: replace `REPLACE_WITH_LONG_RANDOM_TOKEN` (`openssl rand -hex 32`).

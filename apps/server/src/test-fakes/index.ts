@@ -1,5 +1,6 @@
 export { CapturingLogger } from "./CapturingLogger";
 export { FakeAgentHarnessConfigRepository } from "./FakeAgentHarnessConfigRepository";
+export { FakeEmailService } from "./FakeEmailService";
 export { FakeForgeSecretRepository } from "./FakeForgeSecretRepository";
 export { FakeLiveEventsSseRegistry } from "./FakeLiveEventsSseRegistry";
 export { FakeProjectsService } from "./FakeProjectsService";

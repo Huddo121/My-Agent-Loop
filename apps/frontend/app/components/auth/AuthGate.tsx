@@ -62,8 +62,8 @@ export function AuthGate() {
               <span>your agent loop.</span>
             </h1>
             <p className="mt-6 text-white/55 text-lg leading-relaxed max-w-88">
-              We will issue a magic link and log it on the server so the
-              operator can open it.
+              We will email you a single-use link that signs you straight in. No
+              password to remember.
             </p>
           </div>
         </div>
@@ -118,9 +118,12 @@ export function AuthGate() {
               {signIn.isPending ? "Sending…" : "Send magic link"}
             </Button>
             {submittedEmail !== null ? (
+              // Deliberately non-committal about whether an account exists: the server
+              // suppresses the email for unknown addresses on a closed instance, and
+              // saying so here would turn this form into an account-existence oracle.
               <p className="text-sm text-muted-foreground">
-                Magic link requested for {submittedEmail}. Check the server log
-                to open it.
+                If an account exists for {submittedEmail}, we have sent it a
+                sign-in link. It expires in 15 minutes.
               </p>
             ) : null}
             {signIn.isError ? (

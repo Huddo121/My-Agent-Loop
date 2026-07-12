@@ -15,6 +15,15 @@ const harnessKey = <B extends string>(_brand: B) =>
       v ? (new ProtectedString(v) as HarnessApiKey<B>) : undefined,
     );
 
+/** An optional secret env var, wrapped so it cannot be logged or serialised by accident. */
+const optionalSecret = () =>
+  z
+    .string()
+    .optional()
+    .transform((v): ProtectedString | undefined =>
+      v ? new ProtectedString(v) : undefined,
+    );
+
 const envSchema = z
   .object({
     // Database
@@ -56,6 +65,38 @@ const envSchema = z
       .default("http://host.docker.internal:3050/mcp"),
     DRIVER_HOST_API_BASE_URL: z.string().url().optional(),
     BETTER_AUTH_SECRET: z.string().nonempty(),
+
+    // Sign-in email delivery (SMTP). Every field is optional: with no SMTP_HOST the
+    // server falls back to logging sign-in links, which is what makes a fresh
+    // checkout able to log in with no mail provider at all. Operators running this
+    // for real must set at least SMTP_HOST and EMAIL_FROM_ADDRESS.
+    SMTP_HOST: z.string().nonempty().optional(),
+    SMTP_PORT: z
+      .string()
+      .default("587")
+      .transform((val) => parseInt(val, 10))
+      .refine((val) => !Number.isNaN(val) && val > 0 && val < 65536, {
+        message: "SMTP_PORT must be a valid port number (1-65535)",
+      }),
+    // Postmark (and most providers) want STARTTLS on 587; `implicit-tls` is the
+    // port-465 style, and `none` exists only for a local capture server like Mailpit.
+    SMTP_ENCRYPTION: z
+      .enum(["starttls", "implicit-tls", "none"])
+      .default("starttls"),
+    SMTP_USERNAME: z.string().nonempty().optional(),
+    SMTP_PASSWORD: optionalSecret(),
+    // Must be an address the provider has authorised to send (a Postmark Sender
+    // Signature or a verified domain), otherwise mail is accepted then silently bounced.
+    EMAIL_FROM_ADDRESS: z.email().optional(),
+    EMAIL_FROM_NAME: z.string().nonempty().default("My Agent Loop"),
+
+    // Whether a magic-link request for an unknown address creates an account.
+    // Defaults to open sign-up; set to false to run a closed instance where only
+    // existing users can sign in.
+    ALLOW_OPEN_SIGNUP: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
 
     // Host directory that per-run working directories (repo checkout, task.txt,
     // harness config, lifecycle.sh) are created under. When the server runs in a
@@ -106,6 +147,18 @@ const envSchema = z
     // to start a VM without one. macOS/vfkit ignores these — it uses built-in vmnet NAT.
     VM_TAP_DEVICE: z.string().optional(),
     VM_MAC: z.string().optional(),
+  })
+  // A host with no from-address is a half-configured mailer: it would connect and then
+  // be rejected on every send. That is a deployment mistake, so fail at boot rather
+  // than quietly degrading to the log-only fallback that an unset SMTP_HOST selects.
+  .superRefine((env, ctx) => {
+    if (env.SMTP_HOST !== undefined && env.EMAIL_FROM_ADDRESS === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMAIL_FROM_ADDRESS"],
+        message: "EMAIL_FROM_ADDRESS is required when SMTP_HOST is set",
+      });
+    }
   })
   .transform((env) => ({
     ...env,

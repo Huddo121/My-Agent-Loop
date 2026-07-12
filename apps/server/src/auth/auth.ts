@@ -14,7 +14,11 @@ import {
   userTable,
   verificationTable,
 } from "../db/schema";
+import { buildMagicLinkEmail, emailService, parseEmailAddress } from "../email";
 import { env } from "../env";
+import { ConsoleLogger } from "../logger/Logger";
+import { decideMagicLinkDelivery, signupPolicyFrom } from "./magic-link-policy";
+import { DatabaseUserAccountRepository } from "./UserAccountRepository";
 
 /** Where Better Auth is mounted (`/oauth2/*`, session, magic link, …). */
 const authBaseURL = new URL("/api/auth", env.APP_BASE_URL).toString();
@@ -34,6 +38,13 @@ const loginPage = new URL("/", env.APP_BASE_URL).toString();
 // `frontend-oauth-consent-route` TODO will create the actual React Router
 // route at this path. Keep these in sync.
 const consentPage = new URL("/oauth/consent", env.APP_BASE_URL).toString();
+
+// Long enough to survive greylisting and a slow mail hop, short enough that a link
+// sitting in an unattended inbox is not a standing key to the account.
+const MAGIC_LINK_EXPIRY_MINUTES = 15;
+
+const signupPolicy = signupPolicyFrom(env.ALLOW_OPEN_SIGNUP);
+const userAccountRepository = new DatabaseUserAccountRepository();
 
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
@@ -58,8 +69,68 @@ export const auth = betterAuth({
   }),
   plugins: [
     magicLink({
+      // Better Auth defaults to a 5-minute, strictly single-use link. Both were fine
+      // when the link went to a console; now that it travels through real mail, a
+      // scanner or link-prefetcher (Outlook Safe Links and friends) follows the URL
+      // and would burn the only attempt before the human ever clicks it. Allow a few
+      // attempts, and give delivery time to happen.
+      expiresIn: MAGIC_LINK_EXPIRY_MINUTES * 60,
+      allowedAttempts: 3,
+      // Store only a hash of the token, so a read of the verification table — a
+      // backup, a replica, a leaked dump — cannot be replayed to mint a session.
+      // Better Auth hashes on both write and lookup, so the plaintext token exists
+      // only in the emailed URL.
+      storeToken: "hashed",
+      // Closes sign-up at *verification* time. The send-time check in sendMagicLink
+      // below is what stops us emailing strangers in the first place; this is the
+      // authoritative gate that actually prevents account creation.
+      disableSignUp: !env.ALLOW_OPEN_SIGNUP,
       sendMagicLink: async ({ email, url }) => {
-        console.info("Magic link requested", { email, url });
+        const recipient = parseEmailAddress(email);
+
+        if (!recipient.success) {
+          ConsoleLogger.warn("Rejected magic link for unparseable address", {
+            reason: recipient.error.kind,
+          });
+          return;
+        }
+
+        const account = await userAccountRepository.lookupAccount(
+          recipient.value,
+        );
+        const delivery = decideMagicLinkDelivery(signupPolicy, account);
+
+        if (delivery === "suppress-unknown-recipient") {
+          ConsoleLogger.info(
+            "Suppressed magic link for address with no account",
+            { recipient: recipient.value, signupPolicy },
+          );
+          return;
+        }
+
+        const content = buildMagicLinkEmail(url, MAGIC_LINK_EXPIRY_MINUTES);
+        const sent = await emailService.sendEmail({
+          to: recipient.value,
+          subject: content.subject,
+          textBody: content.textBody,
+          htmlBody: content.htmlBody,
+        });
+
+        if (!sent.success) {
+          // Better Auth has already stored the verification token, so the link itself
+          // is valid — we simply could not deliver it. Surface the failure to the
+          // caller so the sign-in form can say "try again" rather than claiming success.
+          ConsoleLogger.error("Failed to deliver magic link", {
+            recipient: recipient.value,
+            reason: sent.error.reason,
+          });
+          throw new Error("Failed to send the sign-in email");
+        }
+
+        ConsoleLogger.info("Delivered magic link", {
+          recipient: recipient.value,
+          messageId: sent.value.messageId,
+        });
       },
     }),
     // The jwt plugin must be registered for the oauth-provider plugin so

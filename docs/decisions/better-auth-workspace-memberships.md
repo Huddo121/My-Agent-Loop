@@ -13,6 +13,7 @@ We need authenticated user accounts now, but the first release does not need inv
 - **Identity and sessions**: BetterAuth is the source of truth for users, sessions, linked accounts, and verification records.
 - **Auth method**: Magic-link sign-in only. Email/password, reset flows, and social login are out of scope for this release.
 - **Email delivery**: Use a stub sender that logs the magic-link URL to the server console. This keeps the flow testable without committing the repo to a mail provider yet.
+  - **Superseded** by [SMTP email delivery](./smtp-email-delivery.md): links are now emailed over SMTP. The console-logging sender survives as the fallback when SMTP is not configured, which is still the default for local development.
 - **Workspace authorization**: Workspace membership remains an app-owned concept. We store memberships in our own tables instead of using BetterAuth organization features.
 - **Bootstrap flow**: A signed-in user with no memberships is required to create their first workspace before entering the app shell. Creating that workspace also creates the initial membership.
 - **Access control**: Workspace, project, and task APIs require an authenticated session plus workspace membership. Anonymous requests return `401`. Requests for resources outside the caller's memberships return `404`.
